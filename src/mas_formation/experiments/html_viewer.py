@@ -11,6 +11,7 @@ from .basic_formation import (
     DynamicNavigationExperimentResult,
     ExperimentResult,
     FormationGoalExperimentResult,
+    LeaderFollowerExperimentResult,
     MovingObstacleExperimentResult,
     StaticObstacleExperimentResult,
 )
@@ -44,15 +45,17 @@ def export_interactive_html(result: ExperimentResult, path: str | Path) -> Path:
         "times": result.times.tolist(),
         "positions": result.positions.tolist(),
         "agentIds": list(result.agent_ids),
+        "leaderId": result.leader_id if isinstance(result, LeaderFollowerExperimentResult) else None,
         "edges": [
             [result.agent_ids.index(edge.first_agent), result.agent_ids.index(edge.second_agent)]
             for edge in result.formation.edges
         ],
         "obstaclePositions": obstacle_positions.tolist(),
         "obstacleRadii": [float(obstacle.radius) for obstacle in result.obstacles] if has_obstacles else [],
+        "obstacleMoving": [bool(np.any(obstacle.velocity)) for obstacle in result.obstacles] if has_obstacles else [],
         "dynamic": dynamic,
         "goal": result.goal.tolist() if has_goal else None,
-        "navigationStart": float(result.navigation_start_time) if has_goal else None,
+        "navigationStart": result.navigation_start_time if has_goal else None,
         "bounds": [bounds.min(axis=0).tolist(), bounds.max(axis=0).tolist()],
         "formationPotential": values(result.potentials),
         "goalPotential": values(result.goal_potentials) if has_goal else None,
@@ -106,8 +109,9 @@ const slider=document.getElementById("time"),play=document.getElementById("play"
 const colors=["#0072b2","#d55e00","#009e73","#cc79a7"];
 slider.max=data.times.length-1;
 const legend=document.getElementById("legend");
-data.agentIds.forEach((id,i)=>{const span=document.createElement("span");span.innerHTML='<i class="dot" style="background:'+colors[i%colors.length]+'"></i>Agente '+id;legend.appendChild(span);});
-if(data.obstacleRadii.length)legend.insertAdjacentHTML("beforeend",'<span><i class="dot" style="background:#64748b"></i>Ostacoli</span>');
+data.agentIds.forEach((id,i)=>{const span=document.createElement("span");span.innerHTML='<i class="dot" style="background:'+colors[i%colors.length]+'"></i>'+(id===data.leaderId?'Leader ':'Agente ')+id;legend.appendChild(span);});
+if(data.obstacleMoving.includes(false))legend.insertAdjacentHTML("beforeend",'<span><i class="dot" style="background:#334155"></i>Ostacoli fissi</span>');
+if(data.obstacleMoving.includes(true))legend.insertAdjacentHTML("beforeend",'<span><i class="dot" style="background:#94a3b8"></i>Ostacoli mobili</span>');
 if(data.goal)legend.insertAdjacentHTML("beforeend",'<span><i class="dot" style="background:#dc2626"></i>Goal</span>');
 let running=false,baseTime=0,baseWall=0;
 function draw(){
@@ -126,18 +130,26 @@ function draw(){
  for(let x=Math.ceil(low[0]/tick)*tick;x<=high[0];x+=tick){line([[x,low[1]],[x,high[1]]],"#e2e8f0");const p=point([x,low[1]]);ctx.fillText(x.toFixed(1),p[0]-10,p[1]+18);}
  for(let y=Math.ceil(low[1]/tick)*tick;y<=high[1];y+=tick){line([[low[0],y],[high[0],y]],"#e2e8f0");const p=point([low[0],y]);ctx.fillText(y.toFixed(1),p[0]-35,p[1]+4);}
  ctx.fillText("x [m]",w/2,h-5);ctx.fillText("y [m]",8,20);
- data.agentIds.forEach((id,i)=>{const history=data.positions.slice(0,frame+1).map(p=>p[i]);line(history,colors[i%colors.length]);disk(data.positions[frame][i],6,colors[i%colors.length]);});
+ data.agentIds.forEach((id,i)=>{const history=data.positions.slice(0,frame+1).map(p=>p[i]);line(history,colors[i%colors.length]);disk(data.positions[frame][i],id===data.leaderId?9:6,colors[i%colors.length]);});
  data.edges.forEach(([i,j])=>line([data.positions[frame][i],data.positions[frame][j]],"#334155",[5,4]));
  data.obstacleRadii.forEach((radius,j)=>{
    const current=data.obstaclePositions[data.dynamic?frame:0][j];
-   if(data.dynamic)line(data.obstaclePositions.slice(0,frame+1).map(p=>p[j]),"#64748b",[5,4]);
-   disk(current,radius*scale,"#64748baa");
+   if(data.obstacleMoving[j])line(data.obstaclePositions.slice(0,frame+1).map(p=>p[j]),"#64748b",[5,4]);
+   disk(current,radius*scale,data.obstacleMoving[j]?"#94a3b8cc":"#334155cc");
  });
- if(data.goal&&time>=data.navigationStart){const [x,y]=point(data.goal);ctx.fillStyle="#dc2626";ctx.font="28px system-ui";ctx.fillText("★",x-12,y+10);}
+ if(data.goal&&data.navigationStart!==null&&time>=data.navigationStart){const [x,y]=point(data.goal);ctx.fillStyle="#dc2626";ctx.font="28px system-ui";ctx.fillText("★",x-12,y+10);}
  document.getElementById("clock").textContent=time.toFixed(2)+" s";
  const format=v=>v===null?"non attivo":v.toExponential(3);
  let text="Vf = "+format(data.formationPotential[frame]);
  if(data.goalPotential)text+=" · Vg = "+format(data.goalPotential[frame]);
+ if(data.leaderId!==null){
+   if(data.navigationStart===null||time<data.navigationStart){
+     text+=" · Fase: raggiungimento della formazione";
+   }else{
+     const p=data.positions[frame][data.agentIds.indexOf(data.leaderId)];
+     text+=" · Fase: navigazione · Distanza leader–goal: "+Math.hypot(p[0]-data.goal[0],p[1]-data.goal[1]).toFixed(2)+" m";
+   }
+ }
  if(data.obstaclePotential)text+=" · Vo = "+format(data.obstaclePotential[frame]);
  document.getElementById("metrics").textContent=text;
 }

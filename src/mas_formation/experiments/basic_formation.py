@@ -12,10 +12,13 @@ from mas_formation.controllers import (
     FormationController,
     FormationThenGoalController,
     FormationWithObstacleAvoidanceController,
+    GoalNavigationController,
     PredictiveObstacleAvoidanceController,
     StaticObstacleAvoidanceController,
 )
 from mas_formation.models import Agent, DynamicObstacle, Environment, TriangularFormation
+
+from .leader_agents import FollowerAgent, LeaderAgent
 
 
 @dataclass(frozen=True)
@@ -38,7 +41,7 @@ class FormationGoalExperimentResult(ExperimentResult):
     """Dati dell'esperimento sequenziale di formazione e navigazione."""
 
     goal: NDArray[np.float64]
-    navigation_start_time: float
+    navigation_start_time: float | None
     goal_potentials: NDArray[np.float64]
 
 
@@ -66,6 +69,13 @@ class DynamicNavigationExperimentResult(FormationGoalExperimentResult):
     obstacles: tuple[DynamicObstacle, ...]
     obstacle_positions: NDArray[np.float64]
     obstacle_potentials: NDArray[np.float64]
+
+
+@dataclass(frozen=True)
+class LeaderFollowerExperimentResult(DynamicNavigationExperimentResult):
+    """Navigazione locale con goal assegnato al solo leader."""
+
+    leader_id: int
 
 
 def _formation_gain(agent_count: int) -> float:
@@ -211,6 +221,148 @@ def run_formation_goal_experiment(
         goal=mission_controller.goal,
         navigation_start_time=navigation_start_time,
         goal_potentials=goal_potentials,
+    )
+
+
+def run_leader_follower_experiment(
+    dt: float = 0.01,
+    duration: float = 25.0,
+    seed: int | None = None,
+    goal_distance: float = 8.0,
+    agent_count: int = 3,
+    obstacle_count: int = 1,
+    moving_obstacle_count: int = 1,
+    prediction_horizon: float = 1.5,
+    prediction_steps: int = 10,
+    form_up: bool = False,
+) -> LeaderFollowerExperimentResult:
+    """Simula la navigazione leader–follower con ostacoli fissi e mobili.
+
+    Il leader è il nodo 0. Con ``form_up=True`` partecipa alla formazione e
+    naviga solo dopo le conferme locali dei follower; altrimenti naviga da subito.
+    I follower ricevono solo le posizioni dei vicini del grafo di formazione.
+    Ogni agente calcola localmente la repulsione dagli ostacoli osservati.
+    Il ciclo di simulazione sincronizza le letture e l'integrazione; non decide
+    come muovere gli agenti e non calcola un baricentro per la navigazione.
+    """
+    if dt <= 0 or not np.isfinite(dt):
+        raise ValueError("dt deve essere finito e strettamente positivo.")
+    if duration <= 0 or not np.isfinite(duration):
+        raise ValueError("duration deve essere finita e strettamente positiva.")
+    if goal_distance <= 0 or not np.isfinite(goal_distance):
+        raise ValueError("goal_distance deve essere finita e strettamente positiva.")
+    _validate_agent_count(agent_count)
+    steps = round(duration / dt)
+    if steps < 1 or not np.isclose(steps * dt, duration):
+        raise ValueError("duration deve essere un multiplo intero positivo di dt.")
+    for name, count, maximum in (("obstacle_count", obstacle_count, 5), ("moving_obstacle_count", moving_obstacle_count, 3)):
+        if isinstance(count, bool) or not isinstance(count, int) or not 0 <= count <= maximum:
+            raise ValueError(f"{name} deve essere un intero tra 0 e {maximum}.")
+
+    agent_ids = tuple(range(agent_count))
+    leader_id = agent_ids[0]
+    formation = TriangularFormation.equilateral(agent_ids, side_length=2.0)
+    formation_control = FormationController(formation=formation, gain=_formation_gain(agent_count))
+    reference = formation.regular_polygon_positions(side_length=2.0)
+    generator = np.random.default_rng(seed)
+    angle = generator.uniform(0.0, 2.0 * np.pi)
+    cosine, sine = np.cos(angle), np.sin(angle)
+    rotation = np.array(((cosine, -sine), (sine, cosine)))
+    initial = {identifier: rotation @ position for identifier, position in reference.items()}
+    # Senza perturbazione, il leader parte sul vertice più avanzato verso il goal.
+    direction = initial[leader_id] / np.linalg.norm(initial[leader_id])
+    if form_up:
+        initial = {
+            identifier: position + rotation @ generator.uniform(-0.6, 0.6, size=2)
+            for identifier, position in initial.items()
+        }
+    leader_start = initial[leader_id]
+    goal = leader_start + goal_distance * direction
+    lateral = np.array((-direction[1], direction[0]))
+    # Un leggero offset evita di porre un ostacolo esattamente sull'asse
+    # di navigazione, che in un campo simmetrico può bloccare il leader.
+    static_obstacles = tuple(
+        DynamicObstacle(identifier=index, position=leader_start + fraction * goal_distance * direction
+                        + (0.9 if index % 2 == 0 else -0.9) * lateral, radius=0.45)
+        for index, fraction in enumerate(np.linspace(0.45, 0.72, obstacle_count))
+    )
+    moving_obstacles = _generate_route_crossing_moving_obstacles(
+        generator, moving_obstacle_count, np.array(list(initial.values())), leader_start, direction, goal_distance,
+        first_identifier=obstacle_count,
+    )
+    obstacles = static_obstacles + moving_obstacles
+    radius = 0.15
+
+    def local_avoidance(identifier: int) -> PredictiveObstacleAvoidanceController:
+        return PredictiveObstacleAvoidanceController(
+            agent_radii={identifier: radius}, obstacles=obstacles, gain=0.3, influence_distance=2.0,
+            minimum_clearance=0.05, prediction_horizon=prediction_horizon, prediction_steps=prediction_steps,
+        )
+
+    navigation = GoalNavigationController(agent_ids=(leader_id,), goal=goal)
+    leader = LeaderAgent(identifier=leader_id, position=leader_start, radius=radius, max_speed=3.0,
+                         navigation=navigation, avoidance=local_avoidance(leader_id),
+                         formation_control=formation_control, navigation_active=not form_up)
+    followers = [
+        FollowerAgent(identifier=identifier, position=initial[identifier], radius=radius, max_speed=3.0,
+                      formation_control=formation_control, avoidance=local_avoidance(identifier))
+        for identifier in agent_ids[1:]
+    ]
+    neighbors = {identifier: formation_control.neighbors(identifier) for identifier in agent_ids}
+    agents = [leader, *followers]
+    environment = Environment(agents=agents, obstacles=obstacles)
+
+    times = np.linspace(0.0, duration, steps + 1)
+    positions = np.empty((steps + 1, agent_count, 2), dtype=float)
+    potentials = np.empty(steps + 1, dtype=float)
+    goal_potentials = np.full(steps + 1, np.nan, dtype=float)
+    obstacle_positions = np.empty((steps + 1, len(obstacles), 2), dtype=float)
+    obstacle_potentials = np.empty(steps + 1, dtype=float)
+    navigation_start_time: float | None = None
+    ready_tolerance = 0.01  # errore massimo ammesso su ogni arco [m]
+
+    for step in range(steps + 1):
+        snapshot = {agent.identifier: agent.position.copy() for agent in environment.agents}
+        positions[step] = [snapshot[identifier] for identifier in agent_ids]
+        # Diagnostica: questi potenziali non vengono usati per coordinare gli agenti.
+        potentials[step] = formation_control.potential(snapshot)
+        obstacle_positions[step] = np.array([obstacle.position for obstacle in obstacles]).reshape(-1, 2)
+        obstacle_potentials[step] = sum(agent.obstacle_potential() for agent in agents)
+        if step < steps:
+            local_views = {
+                identifier: {neighbor: snapshot[neighbor] for neighbor in neighbors[identifier]}
+                for identifier in agent_ids
+            }
+            if not leader.navigation_active:
+                # I follower calcolano e inviano un bit ciascuno al leader,
+                # usando osservazioni dello stesso passo sul grafo completo.
+                readiness = {
+                    follower.identifier: follower.formation_ready(local_views[follower.identifier], ready_tolerance)
+                    for follower in followers
+                }
+                leader.enable_navigation_if_ready(local_views[leader_id], readiness, ready_tolerance)
+            if leader.navigation_active and navigation_start_time is None:
+                navigation_start_time = float(times[step])
+        if leader.navigation_active:
+            goal_potentials[step] = navigation.potential({leader_id: snapshot[leader_id]})
+        if step == steps:
+            break
+        controls = {agent.identifier: agent.local_control(local_views[agent.identifier]) for agent in agents}
+        environment.step(controls, dt)
+
+    return LeaderFollowerExperimentResult(
+        agent_ids=agent_ids,
+        times=times,
+        positions=positions,
+        potentials=potentials,
+        formation=formation,
+        goal=goal,
+        navigation_start_time=navigation_start_time,
+        goal_potentials=goal_potentials,
+        obstacles=obstacles,
+        obstacle_positions=obstacle_positions,
+        obstacle_potentials=obstacle_potentials,
+        leader_id=leader_id,
     )
 
 
@@ -526,6 +678,8 @@ def _generate_route_crossing_moving_obstacles(
     initial_centroid: NDArray[np.float64],
     goal_direction: NDArray[np.float64],
     goal_distance: float,
+    *,
+    first_identifier: int = 0,
 ) -> tuple[DynamicObstacle, ...]:
     """Crea rette casuali che incrociano il corridoio di navigazione dopo l'avvio."""
     lateral_direction = np.array((-goal_direction[1], goal_direction[0]))
@@ -545,7 +699,8 @@ def _generate_route_crossing_moving_obstacles(
             initial_position = crossing_point - crossing_time * velocity
             if np.min(np.linalg.norm(initial_agent_positions - initial_position, axis=1)) > 3.0:
                 obstacles.append(
-                    DynamicObstacle(identifier=identifier, position=initial_position, velocity=velocity, radius=0.45)
+                    DynamicObstacle(identifier=first_identifier + identifier, position=initial_position,
+                                    velocity=velocity, radius=0.45)
                 )
                 break
         else:
@@ -644,7 +799,9 @@ def plot_basic_formation_result(result: ExperimentResult, save_path: str | Path 
     for index, agent_id in enumerate(result.agent_ids):
         trajectory = result.positions[:, index, :]
         color = colors[index % len(colors)]
-        axis_space.plot(trajectory[:, 0], trajectory[:, 1], color=color, label=f"Agente {agent_id}")
+        is_leader = isinstance(result, LeaderFollowerExperimentResult) and agent_id == result.leader_id
+        label = f"Leader {agent_id}" if is_leader else f"Agente {agent_id}"
+        axis_space.plot(trajectory[:, 0], trajectory[:, 1], color=color, label=label)
         axis_space.scatter(*trajectory[0], color=color, marker="x", s=70, zorder=3)
         axis_space.scatter(*trajectory[-1], color=color, marker="o", s=45, zorder=3)
 
@@ -663,14 +820,20 @@ def plot_basic_formation_result(result: ExperimentResult, save_path: str | Path 
                     axis_space.plot([], [], color="dimgray", linewidth=8, label="Ostacoli fissi")
             axis_space.set_title("Formazione, navigazione e ostacoli fissi")
         elif isinstance(result, DynamicNavigationExperimentResult):
+            seen: set[bool] = set()
             for index, obstacle in enumerate(result.obstacles):
                 trajectory = result.obstacle_positions[:, index, :]
-                axis_space.plot(trajectory[:, 0], trajectory[:, 1], "--", color="dimgray", alpha=0.8)
-                axis_space.add_patch(Circle(trajectory[-1], obstacle.radius, color="dimgray", alpha=0.75))
-                if index == 0:
-                    axis_space.plot([], [], "--", color="dimgray", label="Traiettoria ostacolo mobile")
-                    axis_space.plot([], [], color="dimgray", linewidth=8, label="Posizione finale ostacolo")
-            axis_space.set_title("Navigazione con ostacoli mobili casuali")
+                moving = bool(np.any(obstacle.velocity))
+                color = "gray" if moving else "#334155"
+                if moving:
+                    axis_space.plot(trajectory[:, 0], trajectory[:, 1], "--", color=color, alpha=0.8)
+                axis_space.add_patch(Circle(trajectory[-1], obstacle.radius, color=color, alpha=0.75))
+                if moving not in seen:
+                    axis_space.plot([], [], color=color, linewidth=8,
+                                    label="Posizione finale ostacolo mobile" if moving else "Ostacolo fisso")
+                    seen.add(moving)
+            axis_space.set_title("Navigazione leader–follower" if isinstance(result, LeaderFollowerExperimentResult)
+                                 else "Navigazione con ostacoli mobili casuali")
         else:
             axis_space.set_title("Formazione e navigazione verso il goal")
     elif isinstance(result, MovingObstacleExperimentResult):
@@ -710,13 +873,14 @@ def plot_basic_formation_result(result: ExperimentResult, save_path: str | Path 
         axis_potential.plot(
             result.times, positive_values(result.goal_potentials), color="tab:orange", label=r"$V_g$ attrattivo del goal"
         )
-        if isinstance(result, (StaticObstacleExperimentResult, DynamicNavigationExperimentResult)):
+        if isinstance(result, (StaticObstacleExperimentResult, DynamicNavigationExperimentResult)) and result.obstacles:
             axis_potential.plot(
                 result.times, positive_values(result.obstacle_potentials), color="tab:green", label=r"$V_o$ repulsivo ostacoli"
             )
-        axis_potential.axvline(
-            result.navigation_start_time, color="tab:red", linestyle="--", label="inizio navigazione"
-        )
+        if result.navigation_start_time is not None:
+            axis_potential.axvline(
+                result.navigation_start_time, color="tab:red", linestyle="--", label="inizio navigazione"
+            )
     elif isinstance(result, MovingObstacleExperimentResult):
         axis_potential.plot(
             result.times, positive_values(result.obstacle_potentials), color="tab:green", label=r"$V_o$ repulsivo ostacoli"
@@ -780,7 +944,9 @@ def show_interactive_simulation(result: ExperimentResult) -> None:
     agent_markers = []
     for index, agent_id in enumerate(result.agent_ids):
         color = colors[index % len(colors)]
-        (path,) = axis.plot([], [], color=color, alpha=0.7, label=f"Agente {agent_id}")
+        is_leader = isinstance(result, LeaderFollowerExperimentResult) and agent_id == result.leader_id
+        label = f"Leader {agent_id}" if is_leader else f"Agente {agent_id}"
+        (path,) = axis.plot([], [], color=color, alpha=0.7, label=label)
         (marker,) = axis.plot([], [], "o", color=color, markersize=8)
         agent_paths.append(path)
         agent_markers.append(marker)
@@ -792,14 +958,18 @@ def show_interactive_simulation(result: ExperimentResult) -> None:
     obstacle_circles: list[Circle] = []
     obstacle_paths = []
     if dynamic_obstacles:
-        for index, obstacle in enumerate(result.obstacles):
-            (path,) = axis.plot([], [], "--", color="dimgray", alpha=0.65)
-            circle = Circle((0.0, 0.0), obstacle.radius, color="dimgray", alpha=0.7)
+        seen: set[bool] = set()
+        for obstacle in result.obstacles:
+            moving = bool(np.any(obstacle.velocity))
+            color = "gray" if moving else "#334155"
+            (path,) = axis.plot([], [], "--", color=color, alpha=0.65)
+            circle = Circle((0.0, 0.0), obstacle.radius, color=color, alpha=0.7)
             axis.add_patch(circle)
             obstacle_paths.append(path)
             obstacle_circles.append(circle)
-        axis.plot([], [], "--", color="dimgray", label="Traiettoria ostacolo mobile")
-        axis.plot([], [], color="dimgray", linewidth=8, label="Ostacolo mobile")
+            if moving not in seen:
+                axis.plot([], [], color=color, linewidth=8, label="Ostacolo mobile" if moving else "Ostacolo fisso")
+                seen.add(moving)
     elif static_obstacles:
         for obstacle in result.obstacles:
             circle = Circle(obstacle.position, obstacle.radius, color="dimgray", alpha=0.7)
@@ -834,7 +1004,8 @@ def show_interactive_simulation(result: ExperimentResult) -> None:
         if dynamic_obstacles:
             for index, (path, circle) in enumerate(zip(obstacle_paths, obstacle_circles, strict=True)):
                 trajectory = result.obstacle_positions[: frame + 1, index, :]
-                path.set_data(trajectory[:, 0], trajectory[:, 1])
+                if np.any(result.obstacles[index].velocity):
+                    path.set_data(trajectory[:, 0], trajectory[:, 1])
                 circle.center = tuple(trajectory[-1])
         time_label.set_text(f"Simulazione al tempo t = {result.times[frame]:.2f} s")
         figure.canvas.draw_idle()

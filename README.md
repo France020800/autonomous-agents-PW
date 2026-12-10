@@ -2,7 +2,7 @@
 
 **Simulazione planare con dinamica a singolo integratore, formazione poligonale regolare rigida con $N\geq3$ agenti, attrazione al goal mediante funzione di Huber e campi di potenziale artificiali per ostacoli statici e mobili.**
 
-Il progetto studia l'interazione fra tre obiettivi di controllo: mantenimento delle distanze relative, navigazione del baricentro verso un obiettivo e repulsione dagli ostacoli. Gli esperimenti permettono di analizzare sia il comportamento nominale sia deformazioni della formazione ed equilibri indesiderati.
+Il progetto studia l'interazione fra tre obiettivi di controllo: mantenimento delle distanze relative, navigazione verso un obiettivo e repulsione dagli ostacoli. La navigazione può guidare **il baricentro** con un comando comune oppure seguire uno schema **leader–follower** in cui solo il leader conosce il goal. Gli esperimenti mostrano sia il comportamento nominale sia deformazioni della formazione ed equilibri indesiderati.
 
 Per gli ostacoli mobili il progetto implementa un **controllo repulsivo predittivo**: conoscendo la velocità costante di ciascun ostacolo, vengono valutate la distanza attuale e quelle predette lungo un orizzonte temporale finito, selezionando per ciascun ostacolo la distanza minima (ponendo l'orizzonte a zero si recupera la baseline puramente reattiva).
 
@@ -61,6 +61,31 @@ Nel caso con goal il primo arrivo avviene a 17.95 s per il reattivo e a 20.95 s 
 ```
 
 Il comando non apre finestre: salva configurazione e versioni, metriche JSON/CSV, curve temporali, traiettorie NPZ e figure in `docs/results/avoidance_comparison/`. Il report indica i parametri e le definizioni delle metriche. Le immagini precedenti usano invece durata 25 s.
+
+### Navigazione leader-follower con ostacoli misti
+
+Esecuzioni con `seed=42`, passo `0.01 s`, durata `35 s`, un ostacolo fisso e uno mobile, orizzonte predittivo `1.5 s`. Il primo arrivo è il primo campione in cui il **leader**, non il baricentro, è entro `0.1 m` dal goal.
+
+| Agenti | Partenza | Errore massimo iniziale sugli archi [m] | Inizio navigazione [s] | Primo arrivo [s] | Clearance minima campionata [m] |
+|---:|---|---:|---:|---:|---:|
+| 3 | In formazione | ≈ 0 | 0.00 | 16.07 | 0.6520 |
+| 3 | Perturbata (`--form-up`) | 0.619 | 0.25 | 14.87 | 0.6437 |
+| 5 | In formazione | ≈ 0 | 0.00 | 15.30 | 0.4169 |
+| 5 | Perturbata (`--form-up`) | 0.865 | 0.71 | 32.38 | 0.3340 |
+
+Nelle prove con `--form-up`, al momento dell'attivazione tutti gli errori sugli archi sono entro **1 cm**. Questi sono esempi riproducibili, non un confronto a parità di condizioni: geometria iniziale, goal e traiettorie degli ostacoli possono differire. La clearance è misurata sulle posizioni reali ai passi simulati e non garantisce assenza di collisioni tra i campioni.
+
+```bash
+# Triangolo già in formazione
+.venv/bin/python main.py --experiment leader-follower --agent-count 3 \
+  --seed 42 --duration 35 --no-plot --export-html outputs/leader_follower_3.html
+
+# Triangolo che prima raggiunge la formazione
+.venv/bin/python main.py --experiment leader-follower --agent-count 3 --form-up \
+  --seed 42 --duration 35 --no-plot --export-html outputs/leader_follower_form_up_3.html
+```
+
+Per riprodurre le due prove col pentagono, sostituire `--agent-count 3` con `--agent-count 5` e cambiare il nome del file HTML. Aprire il file nel browser e usare lo slider nei primi istanti per osservare la fase di formazione.
 
 ### Altri scenari
 
@@ -183,16 +208,6 @@ Su Windows, sostituire `.venv/bin/python` con `.venv\Scripts\python.exe`.
 # Test
 .venv/bin/python -m pytest -q
 ```
-
-### Verifica da ambiente pulito e consegna
-
-La procedura automatica crea un ambiente virtuale temporaneo **senza pacchetti di sistema**, costruisce e installa la wheel (non in modalità editable), esegue la suite su una copia dei test fuori dal checkout e prova la CLI con più scenari e numerosità:
-
-```bash
-python3 scripts/verify_clean_environment.py
-```
-
-Servono accesso a PyPI (o una cache pip completa) e Python 3.10+. Non modifica `.venv/`. Risultati e versioni dell'esecuzione verificata sono descritti in [docs/VERIFICA_FINALE.md](docs/VERIFICA_FINALE.md). La verifica headless non sostituisce una prova manuale del backend grafico interattivo e del browser.
 
 ## 4. Modello matematico
 
@@ -503,7 +518,7 @@ u_i=u_{f,i}+u_{o,i}+\sigma\,u_{g,i},
 \qquad \sigma\in\{0,1\}.
 $$
 
-Il supervisore mantiene $\sigma=0$ fino al raggiungimento della formazione e successivamente imposta $\sigma=1$; il controllore del goal applica inoltre la tolleranza di arrivo. Nei test senza goal, $u_{g,i}$ è assente. L'evitamento è attivo anche durante la formazione iniziale.
+Negli scenari con navigazione **baricentrica**, il supervisore mantiene $\sigma=0$ fino al raggiungimento della formazione e successivamente imposta $\sigma=1$; il controllore del goal applica inoltre la tolleranza di arrivo. Nei test senza goal, $u_{g,i}$ è assente. L'evitamento è attivo anche durante la formazione iniziale. La composizione distinta per leader e follower è descritta nella [sezione 6](#navigazione-con-nodo-leader).
 
 Nelle regioni non regolarizzate, con ostacoli statici, navigazione attiva fuori dalla regione di arrivo e senza saturazione, la legge è coerente con la discesa del potenziale $V_f+V_g+V_o$. Per ostacoli mobili, $V_o$ dipende esplicitamente dal tempo attraverso $q_j(t)$: **non è attesa una diminuzione monotona di ogni potenziale**, né del totale, durante una perturbazione esterna.
 
@@ -513,11 +528,27 @@ Nelle regioni non regolarizzate, con ostacoli statici, navigazione attiva fuori 
 |---|---|---|---|
 | `formation` | Agenti in posizioni casuali | Assente | Assenti |
 | `formation-goal` | Agenti in posizioni casuali | Casuale, attivato dopo la formazione | Assenti |
-| `static-obstacles` | Agenti in posizioni casuali | Come sopra | Da 1 a 5 dischi fissi |
+| `leader-follower` | Poligono regolare a orientamento casuale, perturbato con `--form-up` | Solo per il leader 0; con `--form-up` si attiva dopo la formazione | Fissi e mobili (previsione a orizzonte finito) |
+| `static-obstacles` | Agenti in posizioni casuali | Casuale, attivato dopo la formazione | Da 1 a 5 dischi fissi |
 | `moving-obstacles` | Poligono regolare già in equilibrio | Assente | Da 1 a 3 dischi a velocità costante casuale |
 | `dynamic-navigation` | Agenti in posizioni casuali | Casuale, attivato dopo la formazione | Da 1 a 3 dischi mobili su rette casuali |
 
-Per $3\leq N\leq5$ le condizioni iniziali sono estratte in `[-3, 3]²`; per $N\geq6$ il semilato dello spazio di estrazione diventa $3\sqrt{N/3}$. Si rifiutano configurazioni con separazione minima inferiore a 0.5 m o area doppia dei primi tre punti inferiore a 0.2 m². Per $N\gt3$ i punti accettati sono assegnati agli identificativi ordinandoli angolarmente attorno al baricentro; questo facilita l'organizzazione ciclica iniziale senza imporre la formazione finale. Gli ostacoli mobili sono generati in modo da attraversare la zona della formazione o il corridoio previsto di navigazione: la distribuzione non è uniforme su tutto il piano e non garantisce un incontro per qualsiasi evoluzione del MAS. Non sono previsti rimbalzi ai bordi negli esperimenti correnti.
+Negli scenari con agenti inizialmente casuali, per $3\leq N\leq5$ le condizioni iniziali sono estratte in `[-3, 3]²`; per $N\geq6$ il semilato dello spazio di estrazione diventa $3\sqrt{N/3}$. Si rifiutano configurazioni con separazione minima inferiore a 0.5 m o area doppia dei primi tre punti inferiore a 0.2 m². Per $N\gt3$ i punti accettati sono assegnati agli identificativi ordinandoli angolarmente attorno al baricentro; questo facilita l'organizzazione ciclica iniziale senza imporre la formazione finale. Gli ostacoli mobili sono generati in modo da attraversare la zona della formazione o il corridoio previsto di navigazione: la distribuzione non è uniforme su tutto il piano e non garantisce un incontro per qualsiasi evoluzione del MAS. Non sono previsti rimbalzi ai bordi negli esperimenti correnti.
+
+### Navigazione con nodo leader
+
+A differenza di `formation-goal`, nello scenario `leader-follower` **solo l'agente 0 conosce il goal** e calcola il proprio comando di navigazione. Una volta iniziata la navigazione, il leader non applica correzioni di formazione. Ciascun follower calcola il proprio comando di formazione dalle posizioni dei vicini di $K_N$: non conosce il goal e non riceve né il comando del leader né quello del baricentro. Il simulatore raccoglie le osservazioni e integra i movimenti in modo sincrono, ma non c'è un supervisore di missione. Il grafo completo implica che ogni follower osserva gli altri $N-1$ agenti.
+
+Ogni agente, incluso il leader, aggiunge al proprio comando una **repulsione calcolata localmente** dalle posizioni e velocità note degli ostacoli. Per quelli mobili seleziona il campione futuro più vicino alla propria posizione; per quelli fissi la posizione predetta coincide con quella attuale. Il default è un ostacolo fisso e uno mobile.
+
+#### Come si raggiunge la formazione con `--form-up`
+
+1. **Partenza perturbata.** Si parte vicino alla forma desiderata: ogni vertice del poligono regolare di riferimento è spostato casualmente. I vertici di riferimento servono solo a inizializzare l'esperimento: non sono punti che gli agenti devono inseguire.
+2. **Correzione locale delle distanze.** Tutti gli agenti, incluso il leader, applicano $u_i=u_{f,i}+u_{o,i}$. Il termine $u_{f,i}$ è lo stesso [controllo a distanze della sezione 5.2](#52-potenziale-e-controllo-distribuito-di-formazione): ogni arco genera un contributo attrattivo se la distanza supera $d_{ij}$, repulsivo se è inferiore. L'agente somma le correzioni dei suoi archi e la repulsione dagli ostacoli. Non usa né il baricentro né un orientamento assoluto.
+3. **Conferma e partenza.** A ogni passo ogni follower invia un bit al leader: è pronto se, per tutti i propri vicini, $\bigl|\lVert p_i-p_j\rVert-d_{ij}\bigr|\leq 0.01\,\mathrm{m}$. Il leader controlla anche i propri archi e attiva la navigazione quando tutte le conferme si riferiscono allo **stesso passo**. Non ricostruisce le distanze fra follower; aggrega i loro esiti. La simulazione assume osservazioni e messaggi sincroni, senza ritardi.
+4. **Navigazione.** Il leader passa a $u_0=u_{g,0}+u_{o,0}$ e i follower continuano con $u_i=u_{f,i}+u_{o,i}$. La navigazione resta abilitata anche se la formazione si deforma durante il tragitto. Entro 10 cm dal goal si azzera solo il termine $u_{g,0}$: la repulsione rimane attiva.
+
+Senza `--form-up`, gli agenti partono già in formazione e il leader naviga da subito. Con `--form-up`, la repulsione resta attiva anche prima della partenza: il raggiungimento della tolleranza entro la durata assegnata non è garantito. Vedi i [comandi e i risultati delle due modalità](#navigazione-leader-follower-con-ostacoli-misti). Per isolare la formazione e la navigazione dagli ostacoli, usa `--obstacle-count 0 --moving-obstacle-count 0`; per rendere l'evitamento puramente reattivo, usa `--prediction-horizon 0`.
 
 ### Interfaccia a riga di comando
 
@@ -527,11 +558,12 @@ Per $3\leq N\leq5$ le condizioni iniziali sono estratte in `[-3, 3]²`; per $N\g
 | `--agent-count` | Numero di agenti del poligono regolare ($N\geq 3$) | `3` |
 | `--dt` | Passo temporale in secondi | `0.01` |
 | `--duration` | Durata in secondi | `25.0` |
-| `--goal-distance` | Distanza goal–baricentro all'attivazione, in metri | `8.0` |
-| `--obstacle-count` | Ostacoli statici, da 1 a 5 | `3` |
-| `--moving-obstacle-count` | Ostacoli mobili, da 1 a 3 | `1` |
+| `--goal-distance` | Distanza iniziale del goal dal baricentro (dal leader in `leader-follower`), in metri | `8.0` |
+| `--obstacle-count` | Ostacoli statici, da 1 a 5 (anche 0 in `leader-follower`) | `3` per `static-obstacles`, `1` per `leader-follower` |
+| `--moving-obstacle-count` | Ostacoli mobili, da 1 a 3 (anche 0 in `leader-follower`) | `1` |
 | `--prediction-horizon` | Orizzonte di predizione ostacoli mobili in secondi (`0` per reattivo) | `1.5` |
 | `--prediction-steps` | Numero di campioni futuri nell'orizzonte di predizione | `10` |
+| `--form-up` | Solo in `leader-follower`: parte fuori formazione e attende le conferme locali | Disabilitato |
 | `--seed` | Seed delle estrazioni casuali | Nessuno |
 | `--save PATH` | Salva le due figure statiche | Nessuno |
 | `--export-html PATH` | Esporta pagina autonoma con slider e riproduzione | Nessuno |
@@ -550,8 +582,9 @@ L'assenza di `--seed` produce scenari diversi ad ogni esecuzione. I valori CLI p
 | Guadagno di formazione `gain` | $k_f(N)=\frac{3}{N}\left(\frac{\sin(\pi/N)}{\sin(\pi/3)}\right)^2$; 1.0 per $N=3$ |
 | Modulo del comando di navigazione nel ramo lineare Huber | 0.6 m/s |
 | Soglia Huber del goal $\delta_g$ | 0.05 m |
-| Tolleranza sulle distanze per avviare la navigazione | 0.001 m |
-| Tolleranza di arrivo del baricentro $\varepsilon_g$ | 0.1 m |
+| Tolleranza sulle distanze per avviare la navigazione baricentrica | 0.001 m |
+| Tolleranza sulle distanze con `leader-follower --form-up` | 0.01 m |
+| Tolleranza di arrivo $\varepsilon_g$ (baricentro o leader) | 0.1 m |
 | Guadagno repulsivo negli scenari con ostacoli | 0.3 |
 | Distanza di influenza misurata fra i bordi | 2.0 m |
 | Clearance minima di regolarizzazione | 0.05 m |
@@ -572,7 +605,7 @@ La scalatura del guadagno compensa la crescita del numero di archi e delle diago
 .venv/bin/python main.py --experiment formation-goal --agent-count 6 --seed 42 --interactive
 ```
 
-Questi parametri sono definiti nelle funzioni in `experiments/basic_formation.py`; non sono tutti esposti tramite CLI. Variando il numero di ostacoli o la distanza del goal si possono generare scenari sfavorevoli: non è garantito che la formazione iniziale venga raggiunta entro la durata assegnata. In tal caso gli esperimenti con navigazione segnalano un errore.
+Questi parametri sono definiti nelle funzioni in `experiments/basic_formation.py`; non sono tutti esposti tramite CLI. Variando il numero di ostacoli o la distanza del goal si possono generare scenari sfavorevoli: non è garantito che la formazione iniziale venga raggiunta entro la durata assegnata. In tal caso gli esperimenti con navigazione baricentrica segnalano un errore; `leader-follower --form-up` invece conserva la traiettoria e segnala che la navigazione non è stata attivata.
 
 ## 7. Architettura e dati registrati
 
@@ -597,6 +630,7 @@ Questi parametri sono definiti nelle funzioni in `experiments/basic_formation.py
 │   │   └── mission.py           # Composizione e supervisione
 │   └── experiments/
 │       ├── basic_formation.py   # Scenari, raccolta dati, grafici Matplotlib
+│       ├── leader_agents.py     # Controllo locale e conferme di formazione
 │       ├── html_viewer.py       # Esportazione interattiva per browser
 │       └── compare_avoidance.py # Confronto reattivo–predittivo e artefatti
 ├── scripts/
@@ -613,6 +647,7 @@ Le funzioni di esperimento restituiscono strutture dati con:
 - `positions`: array con forma `(timestep, agente, coordinata)`;
 - `potentials`: valori del potenziale di formazione;
 - `goal`, `navigation_start_time`, `goal_potentials`: per gli scenari di navigazione;
+- `leader_id`: identificativo del leader nello scenario `leader-follower`; `navigation_start_time` è `None` se il leader non ha iniziato a navigare;
 - `obstacle_positions`: storia dei centri negli scenari dinamici;
 - `obstacle_potentials`: repulsione totale negli scenari con ostacoli.
 
@@ -637,7 +672,7 @@ e_{ij}(t)=\lVert p_i(t)-p_j(t)\rVert-d_{ij},
 \qquad e_g(t)=\lVert c(t)-g\rVert.
 $$
 
-`main.py` stampa potenziale di formazione iniziale e finale, errori finali sugli archi e, quando presente, distanza del baricentro dal goal e istante di avvio della navigazione. È il **baricentro**, non ogni singolo agente, a dover raggiungere il goal.
+`main.py` stampa potenziale di formazione iniziale e finale, errori finali sugli archi e, quando presente, distanza del baricentro dal goal e istante di avvio della navigazione. Negli scenari con navigazione baricentrica è il **baricentro**, non ogni singolo agente, a dover raggiungere il goal. In `leader-follower` la distanza riportata è invece quella del **leader**.
 
 Per analizzare la sicurezza si può valutare:
 
