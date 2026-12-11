@@ -155,8 +155,13 @@ def run_formation_goal_experiment(
     seed: int | None = None,
     goal_distance: float = 8.0,
     agent_count: int = 3,
+    *,
+    goal_tolerance: float = 0.1,
 ) -> FormationGoalExperimentResult:
-    """Raggiunge la formazione e solo dopo trasla il MAS verso un goal casuale."""
+    """Raggiunge la formazione e solo dopo trasla il MAS verso un goal casuale.
+
+    ``goal_tolerance=0`` disattiva la zona di arresto attorno al goal.
+    """
     if dt <= 0 or not np.isfinite(dt):
         raise ValueError("dt deve essere finito e strettamente positivo.")
     if duration <= 0 or not np.isfinite(duration):
@@ -180,7 +185,7 @@ def run_formation_goal_experiment(
         goal_distance=goal_distance,
         formation_tolerance=1e-3,
         navigation_gain=0.6,
-        goal_tolerance=0.1,
+        goal_tolerance=goal_tolerance,
         seed=seed,
     )
 
@@ -235,6 +240,8 @@ def run_leader_follower_experiment(
     prediction_horizon: float = 1.5,
     prediction_steps: int = 10,
     form_up: bool = False,
+    *,
+    goal_tolerance: float = 0.1,
 ) -> LeaderFollowerExperimentResult:
     """Simula la navigazione leader–follower con ostacoli fissi e mobili.
 
@@ -299,7 +306,7 @@ def run_leader_follower_experiment(
             minimum_clearance=0.05, prediction_horizon=prediction_horizon, prediction_steps=prediction_steps,
         )
 
-    navigation = GoalNavigationController(agent_ids=(leader_id,), goal=goal)
+    navigation = GoalNavigationController(agent_ids=(leader_id,), goal=goal, arrival_tolerance=goal_tolerance)
     leader = LeaderAgent(identifier=leader_id, position=leader_start, radius=radius, max_speed=3.0,
                          navigation=navigation, avoidance=local_avoidance(leader_id),
                          formation_control=formation_control, navigation_active=not form_up)
@@ -563,6 +570,8 @@ def run_dynamic_navigation_experiment(
     prediction_horizon: float = 1.5,
     prediction_steps: int = 10,
     agent_count: int = 3,
+    *,
+    goal_tolerance: float = 0.1,
 ) -> DynamicNavigationExperimentResult:
     """Naviga verso un goal casuale in presenza di ostacoli mobili casuali.
 
@@ -617,7 +626,7 @@ def run_dynamic_navigation_experiment(
         goal_distance=goal_distance,
         formation_tolerance=1e-3,
         navigation_gain=0.6,
-        goal_tolerance=0.1,
+        goal_tolerance=goal_tolerance,
         goal_angle=goal_angle,
         obstacle_controller=obstacle_controller,
     )

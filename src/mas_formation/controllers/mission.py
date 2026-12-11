@@ -42,8 +42,8 @@ class FormationThenGoalController:
             raise ValueError("formation_tolerance deve essere finita e strettamente positiva.")
         if not np.isfinite(self.navigation_gain) or self.navigation_gain <= 0:
             raise ValueError("navigation_gain deve essere finito e strettamente positivo.")
-        if not np.isfinite(self.goal_tolerance) or self.goal_tolerance <= 0:
-            raise ValueError("goal_tolerance deve essere finita e strettamente positiva.")
+        if not np.isfinite(self.goal_tolerance) or self.goal_tolerance < 0:
+            raise ValueError("goal_tolerance deve essere finita e non negativa.")
         if not np.isfinite(self.goal_huber_delta) or self.goal_huber_delta <= 0:
             raise ValueError("goal_huber_delta deve essere finita e strettamente positiva.")
         if self.goal_angle is not None and not np.isfinite(self.goal_angle):

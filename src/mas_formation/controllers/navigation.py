@@ -47,8 +47,8 @@ class GoalNavigationController:
             raise ValueError("agent_ids deve contenere agenti distinti.")
         if not np.isfinite(self.gain) or self.gain <= 0:
             raise ValueError("gain deve essere finito e strettamente positivo.")
-        if not np.isfinite(self.arrival_tolerance) or self.arrival_tolerance <= 0:
-            raise ValueError("arrival_tolerance deve essere finita e strettamente positiva.")
+        if not np.isfinite(self.arrival_tolerance) or self.arrival_tolerance < 0:
+            raise ValueError("arrival_tolerance deve essere finita e non negativa.")
         if not np.isfinite(self.huber_delta) or self.huber_delta <= 0:
             raise ValueError("huber_delta deve essere finita e strettamente positiva.")
         object.__setattr__(self, "agent_ids", ids)
