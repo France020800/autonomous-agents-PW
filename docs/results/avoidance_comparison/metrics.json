@@ -51,31 +51,31 @@
       "scenario": "dynamic-navigation",
       "mode": "reattivo",
       "prediction_horizon_s": 0.0,
-      "minimum_real_clearance_m": 1.422302371999301,
+      "minimum_real_clearance_m": 0.4133803536263763,
       "contact_frames": 0,
-      "first_repulsion_time_s": 2.5500000000000003,
+      "first_repulsion_time_s": 1.8800000000000001,
       "maximum_absolute_formation_error_m": 3.196821328253785,
-      "rms_formation_error_m": 0.19476909658253255,
-      "final_maximum_formation_error_m": 4.440892098500626e-16,
+      "rms_formation_error_m": 0.2048132882273613,
+      "final_maximum_formation_error_m": 6.661338147750939e-16,
       "navigation_start_time_s": 0.98,
-      "first_goal_arrival_time_s": null,
-      "final_goal_error_m": 7.547197135691352,
-      "goal_reached_at_end": false
+      "first_goal_arrival_time_s": 17.95,
+      "final_goal_error_m": 0.09458618306749432,
+      "goal_reached_at_end": true
     },
     {
       "scenario": "dynamic-navigation",
       "mode": "predittivo",
       "prediction_horizon_s": 1.5,
-      "minimum_real_clearance_m": 1.4359193552333351,
+      "minimum_real_clearance_m": 0.5597079521171964,
       "contact_frames": 0,
-      "first_repulsion_time_s": 1.1,
+      "first_repulsion_time_s": 1.04,
       "maximum_absolute_formation_error_m": 3.196821328253785,
-      "rms_formation_error_m": 0.19476922834663776,
-      "final_maximum_formation_error_m": 4.440892098500626e-16,
+      "rms_formation_error_m": 0.19749115211946813,
+      "final_maximum_formation_error_m": 6.661338147750939e-16,
       "navigation_start_time_s": 0.98,
-      "first_goal_arrival_time_s": null,
-      "final_goal_error_m": 7.558799081563338,
-      "goal_reached_at_end": false
+      "first_goal_arrival_time_s": 20.95,
+      "final_goal_error_m": 0.09415084444753224,
+      "goal_reached_at_end": true
     }
   ]
 }

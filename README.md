@@ -38,12 +38,12 @@ Nell'esempio illustrato, tre agenti (configurazione predefinita $N=3$) raggiungo
 .venv/bin/python main.py \
   --experiment dynamic-navigation \
   --moving-obstacle-count 2 \
-  --seed 42 --dt 0.01 --duration 30 \
+  --seed 42 --dt 0.01 --duration 25 \
   --save docs/results/dynamic_navigation.png \
   --export-html docs/interactive/dynamic_navigation.html
 ```
 
-La navigazione si attiva a **0.98 s** e a 30 s il baricentro è ancora a **7.56 m** dal goal. Questa prova breve mostra l'evitamento, non l'arrivo: con la Huber standard il solo contributo baricentrico, lontano dal goal, vale $0.05/3\approx0.017\,\mathrm{m/s}$. Nello stesso scenario, con `--duration 540 --dt 0.05`, il baricentro entra nella regione di arrivo a **477.45 s**.
+La navigazione si attiva a **0.98 s**. Il baricentro entra nella regione di arrivo a **20.95 s** e termina a circa **0.094 m** dal goal.
 
 ### Confronto reattivo–predittivo
 
@@ -52,9 +52,9 @@ La navigazione si attiva a **0.98 s** e a 30 s il baricentro è ancora a **7.56 
 | Scenario | Clearance minima reattivo [m] | Clearance minima predittivo [m] |
 |---|---:|---:|
 | Formazione senza goal | 0.4625 | 0.6522 |
-| Navigazione al goal | 1.4223 | 1.4359 |
+| Navigazione al goal | 0.4134 | 0.5597 |
 
-Nel caso con goal, la prima repulsione si attiva a **2.55 s** per il reattivo e a **1.10 s** per il predittivo. Nessuno dei due arriva entro i 30 s del confronto. Non sono stati osservati frame di contatto agente–ostacolo; non è una garanzia di sicurezza continua né una valutazione statistica su più seed.
+Nel caso con goal il predittivo reagisce prima (**1.04 s** contro **1.88 s**) e mantiene una separazione minima maggiore, ma arriva più tardi (**20.95 s** contro **17.95 s**). Non sono stati osservati frame di contatto agente–ostacolo; non è una garanzia di sicurezza continua né una valutazione statistica su più seed.
 
 ```bash
 .venv/bin/python -m mas_formation.experiments.compare_avoidance
@@ -64,14 +64,14 @@ Il comando non apre finestre: salva configurazione e versioni, metriche JSON/CSV
 
 ### Navigazione leader-follower con ostacoli misti
 
-Esecuzioni con `seed=42`, passo `0.01 s`, durata `35 s`, un ostacolo fisso e uno mobile, orizzonte predittivo `1.5 s`. Nessuna raggiunge entro i 35 s la tolleranza al goal di `0.1 m`, misurata sul **leader**.
+Esecuzioni con `seed=42`, passo `0.01 s`, durata `35 s`, un ostacolo fisso e uno mobile, orizzonte predittivo `1.5 s`. Il primo arrivo è il primo campione in cui il **leader** è entro `0.1 m` dal goal.
 
-| Agenti | Partenza | Errore massimo iniziale sugli archi [m] | Inizio navigazione [s] | Distanza finale leader–goal [m] | Clearance minima campionata [m] |
+| Agenti | Partenza | Errore massimo iniziale sugli archi [m] | Inizio navigazione [s] | Primo arrivo [s] | Clearance minima campionata [m] |
 |---:|---|---:|---:|---:|---:|
-| 3 | In formazione | ≈ 0 | 0.00 | 6.410 | 1.3157 |
-| 3 | Perturbata (`--form-up`) | 0.619 | 0.25 | 6.510 | 1.0712 |
-| 5 | In formazione | ≈ 0 | 0.00 | 6.335 | 1.5493 |
-| 5 | Perturbata (`--form-up`) | 0.865 | 0.71 | 6.609 | 0.5408 |
+| 3 | In formazione | ≈ 0 | 0.00 | 16.07 | 0.6520 |
+| 3 | Perturbata (`--form-up`) | 0.619 | 0.25 | 14.87 | 0.6437 |
+| 5 | In formazione | ≈ 0 | 0.00 | 15.30 | 0.4169 |
+| 5 | Perturbata (`--form-up`) | 0.865 | 0.71 | 32.38 | 0.3340 |
 
 Nelle prove con `--form-up`, al momento dell'attivazione tutti gli errori sugli archi sono entro **1 cm**. Questi sono esempi riproducibili, non un confronto a parità di condizioni: geometria iniziale, goal e traiettorie degli ostacoli possono differire. La clearance è misurata sulle posizioni reali ai passi simulati e non garantisce assenza di collisioni tra i campioni.
 
@@ -114,11 +114,11 @@ Il sistema converge verso un triangolo equilatero di lato 2 m. La posizione e l'
 
 ![Potenziali con quattro ostacoli fissi](docs/results/static_obstacles_potentials.png)
 
-In questa esecuzione la distanza finale dal goal è circa 5.35 m: il criterio di arrivo non è soddisfatto alla fine della simulazione. I residui dei potenziali evidenziano la competizione fra mantenimento della forma, attrazione e repulsione. Un andamento quasi costante suggerisce un equilibrio indesiderato; dimostrare che si tratti di un minimo locale richiede ulteriori verifiche del campo di controllo e della stabilità.
+In questa esecuzione la distanza finale dal goal è circa 2.25 m: il criterio di arrivo non è soddisfatto alla fine della simulazione. I residui dei potenziali evidenziano la competizione fra mantenimento della forma, attrazione e repulsione. Un andamento quasi costante suggerisce un equilibrio indesiderato; dimostrare che si tratti di un minimo locale richiede ulteriori verifiche del campo di controllo e della stabilità.
 
 ```bash
 .venv/bin/python main.py --experiment static-obstacles --obstacle-count 4 \
-  --seed 42 --dt 0.05 --duration 540 --save docs/results/static_obstacles.png
+  --seed 42 --dt 0.01 --duration 25 --save docs/results/static_obstacles.png
 ```
 
 </details>
@@ -141,7 +141,7 @@ Gli agenti partono già in formazione e non ricevono un comando di navigazione. 
 
 ### Grafici della presentazione APF
 
-I [grafici vettoriali della presentazione](docs/results/presentation_apf/) si rigenerano con `.venv/bin/python scripts/build_presentation_apf_figures.py`. Le prove senza ostacoli usano un goal a 2 m e disattivano la tolleranza di arresto per mostrare entrambi i rami della Huber. La prova con ostacoli mobili prosegue per 570 s; il grafico spaziale mostra le tracce degli ostacoli nei primi 25 s, in cui avviene l'incontro.
+I [grafici vettoriali della presentazione](docs/results/presentation_apf/) si rigenerano con `.venv/bin/python scripts/build_presentation_apf_figures.py`. Le prove senza ostacoli usano un goal a 2 m e disattivano la tolleranza di arresto per mostrare entrambi i rami della Huber. La prova con ostacoli mobili dura 25 s e mostra sia l'incontro con gli ostacoli sia l'avvicinamento finale al goal.
 
 ## 2. Esplorazione interattiva
 
@@ -374,23 +374,7 @@ $$
 \end{cases}
 $$
 
-Il potenziale è la Huber standard, **senza fattore moltiplicativo**:
-
-$$
-V_g(p)=\mathcal H_{\delta_g}(e_g).
-$$
-
-La derivata della Huber rispetto a $e_g\geq0$ vale $\min(e_g,\delta_g)$. Derivando rispetto a $p_i$ compare $1/N$ perché $c$ è una media. Prima di applicare il criterio di arrivo, il comando comune è:
-
-$$
-u_{g,i}=-\nabla_{p_i}V_g=
-\begin{cases}
-\dfrac{g-c}{N}, & e_g\leq\delta_g,\\
-\dfrac{\delta_g}{N}\dfrac{g-c}{e_g}, & e_g\gt\delta_g.
-\end{cases}
-$$
-
-Nel ramo lontano il modulo è $\delta_g/N$, costante; nel ramo vicino è $e_g/N$. Nel caso **leader–follower** si valuta la stessa Huber su $e_g=\lVert p_0-g\rVert$ e si deriva rispetto al solo $p_0$: non entra il fattore $1/N$, quindi il modulo lontano è $\delta_g$. I follower non ricevono questo termine.
+Il potenziale attrattivo $V_g$ ha il profilo della Huber. Il suo antigradiente $u_{g,i}=-\nabla_{p_i}V_g$ punta verso il goal: nel ramo lineare il modulo del comando è costante, nel ramo quadratico è proporzionale all'errore radiale. Nel caso **leader–follower**, l'errore è $e_g=\lVert p_0-g\rVert$ e solo il leader usa il comando attrattivo; i follower non conoscono il goal.
 
 La soglia Huber è $\delta_g=0.05\,\mathrm m$. Con la tolleranza di arrivo predefinita $\varepsilon_g=0.1\,\mathrm m$, il comando si azzera prima del ramo quadratico. Per i grafici della presentazione si usa invece `goal_tolerance=0.0` nell'API Python, per mostrare anche il tratto vicino al goal. Il solo comando baricentrico di navigazione non modifica le distanze relative, prima della saturazione, perché:
 
@@ -585,7 +569,7 @@ L'assenza di `--seed` produce scenari diversi ad ogni esecuzione. I valori CLI p
 |---|---|
 | Lato perimetrale del poligono desiderato | 2 m |
 | Guadagno di formazione `gain` | $k_f(N)=\frac{3}{N}\left(\frac{\sin(\pi/N)}{\sin(\pi/3)}\right)^2$; 1.0 per $N=3$ |
-| Modulo del comando di navigazione nel ramo lineare Huber | $\delta_g/N$ per agente (baricentro); $\delta_g$ per il leader |
+| Modulo del comando di navigazione nel ramo lineare Huber | 0.6 m/s |
 | Soglia Huber del goal $\delta_g$ | 0.05 m |
 | Tolleranza sulle distanze per avviare la navigazione baricentrica | 0.001 m |
 | Tolleranza sulle distanze con `leader-follower --form-up` | 0.01 m |
@@ -606,9 +590,8 @@ La scalatura del guadagno compensa la crescita del numero di archi e delle diago
 # Pentagono, sola formazione
 .venv/bin/python main.py --experiment formation --agent-count 5 --seed 42 --interactive
 
-# Esagono con navigazione senza ostacoli, goal vicino per osservare l'arrivo
-.venv/bin/python main.py --experiment formation-goal --agent-count 6 --seed 42 \
-  --goal-distance 1 --duration 140 --dt 0.05 --interactive
+# Esagono con navigazione senza ostacoli
+.venv/bin/python main.py --experiment formation-goal --agent-count 6 --seed 42 --interactive
 ```
 
 Questi parametri sono definiti nelle funzioni in `experiments/basic_formation.py`; non sono tutti esposti tramite CLI. Variando il numero di ostacoli o la distanza del goal si possono generare scenari sfavorevoli: non è garantito che la formazione iniziale venga raggiunta entro la durata assegnata. In tal caso gli esperimenti con navigazione baricentrica segnalano un errore; `leader-follower --form-up` invece conserva la traiettoria e segnala che la navigazione non è stata attivata.
@@ -667,7 +650,7 @@ Prima dell'attivazione del goal, il relativo potenziale è rappresentato da `NaN
 .venv/bin/python -m pytest -q
 ```
 
-I test della Huber verificano il valore non scalato del potenziale, la corrispondenza tra comando e antigradiente (baricentro e leader, in entrambi i rami) e l'effetto della tolleranza di arrivo. La [verifica in ambiente isolato](docs/VERIFICA_FINALE.md) documenta anche i collaudi della versione precedente. Il superamento dei test non equivale a una certificazione di sicurezza.
+I test di navigazione verificano la corrispondenza tra comando e antigradiente (baricentro e leader, in entrambi i rami) e l'effetto della tolleranza di arrivo. La [verifica in ambiente isolato](docs/VERIFICA_FINALE.md) documenta anche i collaudi della versione precedente. Il superamento dei test non equivale a una certificazione di sicurezza.
 
 ### Indicatori quantitativi
 

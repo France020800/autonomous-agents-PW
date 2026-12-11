@@ -26,10 +26,9 @@ def random_goal_from_centroid(
 class GoalNavigationController:
     """Porta il baricentro di una formazione verso un goal assegnato.
 
-    Il potenziale è la Huber standard, senza fattori di scala, sulla distanza
-    del baricentro dal goal. Il gradiente rispetto al singolo agente introduce
-    un fattore ``1/N``. Oltre la soglia ``huber_delta`` il modulo del comando
-    è quindi costante e pari a ``huber_delta / N``.
+    Il potenziale usa la Huber della distanza dal goal, normalizzata in modo
+    che oltre ``huber_delta`` il modulo del comando per ciascun agente sia
+    costante e pari a ``gain``, anche al variare del numero di agenti.
 
     Tutti gli agenti ricevono lo stesso comando di traslazione, perciò questo
     termine, da solo, non altera le distanze reciproche della formazione.
@@ -37,6 +36,7 @@ class GoalNavigationController:
 
     agent_ids: Sequence[int]
     goal: ArrayLike
+    gain: float = 0.6
     arrival_tolerance: float = 0.1
     huber_delta: float = 0.05
 
@@ -44,6 +44,8 @@ class GoalNavigationController:
         ids = tuple(self.agent_ids)
         if not ids or len(ids) != len(set(ids)):
             raise ValueError("agent_ids deve contenere agenti distinti.")
+        if not np.isfinite(self.gain) or self.gain <= 0:
+            raise ValueError("gain deve essere finito e strettamente positivo.")
         if not np.isfinite(self.arrival_tolerance) or self.arrival_tolerance < 0:
             raise ValueError("arrival_tolerance deve essere finita e non negativa.")
         if not np.isfinite(self.huber_delta) or self.huber_delta <= 0:
@@ -65,8 +67,10 @@ class GoalNavigationController:
         """Valore del potenziale attrattivo di Huber per l'intero MAS."""
         distance = float(np.linalg.norm(self.centroid(positions) - self.goal))
         if distance <= self.huber_delta:
-            return 0.5 * distance**2
-        return self.huber_delta * (distance - 0.5 * self.huber_delta)
+            huber_value = 0.5 * distance**2
+        else:
+            huber_value = self.huber_delta * (distance - 0.5 * self.huber_delta)
+        return self.gain * len(self.agent_ids) * huber_value / self.huber_delta
 
     def velocity(self, positions: Mapping[int, ArrayLike]) -> Vector2:
         """Restituisce la velocità comune derivata dal potenziale di Huber."""
@@ -74,10 +78,9 @@ class GoalNavigationController:
         distance = float(np.linalg.norm(error))
         if distance <= self.arrival_tolerance:
             return np.zeros(2, dtype=float)
-        count = len(self.agent_ids)
         if distance <= self.huber_delta:
-            return error / count
-        return (self.huber_delta / count) * (error / distance)
+            return self.gain * error / self.huber_delta
+        return self.gain * error / distance
 
     def has_reached_goal(self, positions: Mapping[int, ArrayLike]) -> bool:
         """Indica se il baricentro è nella regione di arrivo del goal."""

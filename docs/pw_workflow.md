@@ -127,7 +127,7 @@ g=c+D_g
 \end{bmatrix}.
 $$
 
-Il potenziale quadratico iniziale è stato sostituito con la funzione di Huber standard, usata senza fattori di scala nella versione corrente:
+Il potenziale quadratico iniziale è stato sostituito da un potenziale basato sulla funzione di Huber:
 
 $$
 \mathcal H_{\delta_g}(e)=
@@ -138,18 +138,18 @@ $$
 $$
 
 $$
-V_g(p)=\mathcal H_{\delta_g}(\lVert c-g\rVert).
+V_g(p)=\frac{k_gN}{\delta_g}\,\mathcal H_{\delta_g}(\lVert c-g\rVert).
 $$
 
 Questa scelta rende il modulo della velocità di navigazione costante lontano dal goal:
 
 $$
-u_{g,i}=\frac{\delta_g}{N}\frac{g-c}{\lVert g-c\rVert},
+u_{g,i}=k_g\frac{g-c}{\lVert g-c\rVert},
 \qquad
 \lVert c-g\rVert\gt\delta_g.
 $$
 
-Il fattore $1/N$ deriva dal baricentro. All'interno del ramo quadratico il modulo torna proporzionale alla distanza. Nello scenario leader–follower il riferimento è invece la posizione del leader, quindi il suo comando lontano dal goal ha modulo $\delta_g$.
+Il fattore $N$ del potenziale compensa il $1/N$ che deriva dal baricentro. All'interno del ramo quadratico il modulo torna proporzionale alla distanza. Nello scenario leader–follower il riferimento è la posizione del leader: si usa la stessa legge con $N=1$.
 
 ---
 
