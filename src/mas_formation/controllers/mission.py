@@ -26,7 +26,6 @@ class FormationThenGoalController:
     formation_controller: FormationController
     goal_distance: float
     formation_tolerance: float = 1e-3
-    navigation_gain: float = 0.6
     goal_tolerance: float = 0.1
     goal_huber_delta: float = 0.05
     seed: int | None = None
@@ -40,8 +39,6 @@ class FormationThenGoalController:
             raise ValueError("goal_distance deve essere finita e strettamente positiva.")
         if not np.isfinite(self.formation_tolerance) or self.formation_tolerance <= 0:
             raise ValueError("formation_tolerance deve essere finita e strettamente positiva.")
-        if not np.isfinite(self.navigation_gain) or self.navigation_gain <= 0:
-            raise ValueError("navigation_gain deve essere finito e strettamente positivo.")
         if not np.isfinite(self.goal_tolerance) or self.goal_tolerance < 0:
             raise ValueError("goal_tolerance deve essere finita e non negativa.")
         if not np.isfinite(self.goal_huber_delta) or self.goal_huber_delta <= 0:
@@ -99,7 +96,6 @@ class FormationThenGoalController:
             self._goal_controller = GoalNavigationController(
                 agent_ids=agent_ids,
                 goal=goal,
-                gain=self.navigation_gain,
                 arrival_tolerance=self.goal_tolerance,
                 huber_delta=self.goal_huber_delta,
             )

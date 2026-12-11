@@ -184,7 +184,6 @@ def run_formation_goal_experiment(
         formation_controller=FormationController(formation=formation, gain=_formation_gain(agent_count)),
         goal_distance=goal_distance,
         formation_tolerance=1e-3,
-        navigation_gain=0.6,
         goal_tolerance=goal_tolerance,
         seed=seed,
     )
@@ -424,7 +423,6 @@ def run_static_obstacle_experiment(
         formation_controller=FormationController(formation=formation, gain=_formation_gain(agent_count)),
         goal_distance=goal_distance,
         formation_tolerance=1e-3,
-        navigation_gain=0.6,
         goal_tolerance=0.1,
         goal_angle=goal_angle,
         obstacle_controller=obstacle_controller,
@@ -625,7 +623,6 @@ def run_dynamic_navigation_experiment(
         formation_controller=FormationController(formation=formation, gain=_formation_gain(agent_count)),
         goal_distance=goal_distance,
         formation_tolerance=1e-3,
-        navigation_gain=0.6,
         goal_tolerance=goal_tolerance,
         goal_angle=goal_angle,
         obstacle_controller=obstacle_controller,

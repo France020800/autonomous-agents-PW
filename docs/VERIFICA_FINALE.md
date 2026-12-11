@@ -1,8 +1,10 @@
 # Verifica finale e consegna
 
-## Esito
+## Esito della verifica precedente
 
-**Verifica automatica completata con successo**, con vincolo invariato **N ≥ 3**.
+I log di installazione isolata qui citati sono storici e precedono il passaggio alla Huber non scalata. I dati del confronto sperimentale in fondo alla pagina sono invece stati rigenerati con la versione corrente.
+
+**Verifica automatica completata con successo** per la versione allora verificata, con vincolo **N ≥ 3**.
 
 - Build della wheel `mas_formation-0.1.0-py3-none-any.whl` riuscita.
 - Installazione non editable in un nuovo ambiente virtuale, senza pacchetti di sistema.
@@ -70,12 +72,12 @@ Il [report del confronto](results/avoidance_comparison/report.md) comprende conf
 
 Nel caso di navigazione a seed 42, N=3, durata 30 s:
 
-- clearance minima reale campionata: **0.4134 m → 0.5597 m**;
-- prima repulsione: **1.88 s → 1.04 s**;
-- primo arrivo al goal: **17.95 s → 20.95 s**;
+- clearance minima reale campionata: **1.4223 m → 1.4359 m**;
+- prima repulsione: **2.55 s → 1.10 s**;
+- primo arrivo al goal: **non osservato entro i 30 s**, per entrambi;
 - nessun frame di contatto agente–ostacolo in entrambe le esecuzioni.
 
-Il predittivo migliora la separazione in questo caso, ma allunga il tempo di arrivo. Un singolo seed non consente conclusioni statistiche generali. Nel caso senza goal la formazione predittiva ha ancora un piccolo errore residuo a 30 s, riportato nel JSON: il mantenimento della forma non è un vincolo esatto imposto dal simulatore.
+Con la Huber standard, il predittivo anticipa la repulsione e migliora leggermente la separazione in questa prova; il tempo di arrivo non è misurabile nell'orizzonte simulato. Un singolo seed non consente conclusioni statistiche generali. Nel caso senza goal la formazione predittiva ha ancora un piccolo errore residuo a 30 s, riportato nel JSON: il mantenimento della forma non è un vincolo esatto imposto dal simulatore.
 
 ## Limiti da dichiarare nella relazione
 

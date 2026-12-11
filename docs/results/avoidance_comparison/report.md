@@ -8,8 +8,8 @@ Le posizioni iniziali degli agenti e le intere traiettorie degli ostacoli sono i
 |---|---|---:|---:|---:|---:|---:|---:|
 | moving-obstacles | reattivo | 0.4625 | 4.7300 | 0.0579 | — | — | 0 |
 | moving-obstacles | predittivo | 0.6522 | 3.2300 | 0.0482 | — | — | 0 |
-| dynamic-navigation | reattivo | 0.4134 | 1.8800 | 0.2048 | 0.0946 | 17.9500 | 0 |
-| dynamic-navigation | predittivo | 0.5597 | 1.0400 | 0.1975 | 0.0942 | 20.9500 | 0 |
+| dynamic-navigation | reattivo | 1.4223 | 2.5500 | 0.1948 | 7.5472 | — | 0 |
+| dynamic-navigation | predittivo | 1.4359 | 1.1000 | 0.1948 | 7.5588 | — | 0 |
 
 ## moving-obstacles
 
